@@ -1,0 +1,45 @@
+from .base import SiparisTabani, GecersizSiparisHatasi
+
+class StandartSiparis(SiparisTabani):
+
+    def __init__(self, siparis_no, musteri_adi, urunler, teslimat_gun, siparis_tarihi=None):
+        super().__init__(siparis_no, musteri_adi, urunler, siparis_tarihi)
+        self.teslimat_gun = teslimat_gun
+
+    @property
+    def teslimat_gun(self):
+        return self._teslimat_gun
+
+    @teslimat_gun.setter
+    def teslimat_gun(self, deger):
+        if deger <= 0:
+            raise GecersizSiparisHatasi("Teslimat süresi pozitif olmalı.")
+        self._teslimat_gun = deger
+
+    def toplam_hesapla(self):
+        return self.ara_toplam_hesapla()
+
+    def siparis_turu_getir(self):
+        return "Standart"
+
+class ExpresSiparis(SiparisTabani):
+
+    def __init__(self, siparis_no, musteri_adi, urunler, ekspres_ucret, siparis_tarihi=None):
+        super().__init__(siparis_no, musteri_adi, urunler, siparis_tarihi)
+        self.ekspres_ucret = ekspres_ucret
+
+    @property
+    def ekspres_ucret(self):
+        return self._ekspres_ucret
+
+    @ekspres_ucret.setter
+    def ekspres_ucret(self, deger):
+        if deger < 0:
+            raise GecersizSiparisHatasi("Ekspres ücret negatif olamaz.")
+        self._ekspres_ucret = deger
+
+    def toplam_hesapla(self):
+        return self.ara_toplam_hesapla() + self._ekspres_ucret
+
+    def siparis_turu_getir(self):
+        return "Ekspres"
