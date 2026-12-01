@@ -43,3 +43,27 @@ class ExpresSiparis(SiparisTabani):
 
     def siparis_turu_getir(self):
         return "Ekspres"
+
+class KurumsalSiparis(SiparisTabani):
+
+    def __init__(self, siparis_no, musteri_adi, urunler, kurumsal_indirim, siparis_tarihi=None):
+        super().__init__(siparis_no, musteri_adi, urunler, siparis_tarihi)
+        self.kurumsal_indirim = kurumsal_indirim
+
+    @property
+    def kurumsal_indirim(self):
+        return self._kurumsal_indirim
+
+    @kurumsal_indirim.setter
+    def kurumsal_indirim(self, deger):
+        if deger < 0 or deger > 100:
+            raise GecersizSiparisHatasi("Kurumsal indirim 0 ile 100 arasinda olmali.")
+        self._kurumsal_indirim = deger
+
+    def toplam_hesapla(self):
+        ara_toplam = self.ara_toplam_hesapla()
+        indirim_tutari = ara_toplam * self._kurumsal_indirim / 100
+        return ara_toplam - indirim_tutari
+
+    def siparis_turu_getir(self):
+        return "Kurumsal"
