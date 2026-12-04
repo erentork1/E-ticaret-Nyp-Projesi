@@ -1,5 +1,8 @@
-from .base import SiparisTabani, GecersizSiparisHatasi
+from datetime import date
 
+from app.modules.module_1.exceptions import DepoHatasi
+
+from .base import SiparisTabani, SiparisDurumu, GecersizSiparisHatasi
 
 class StandartSiparis(SiparisTabani):
 
@@ -68,3 +71,66 @@ class KurumsalSiparis(SiparisTabani):
 
     def siparis_turu_getir(self):
         return "Kurumsal"
+class SiparisServisi:
+
+    def __init__(self, siparis_deposu, depo_servisi):
+        self._siparis_deposu = siparis_deposu
+        self._depo_servisi = depo_servisi
+
+    def siparis_olustur(self, siparis):
+        self._siparis_deposu.ekle(siparis)
+        return siparis
+
+    def siparis_onayla(self, siparis_no):
+        siparis = self._siparis_deposu.id_ile_bul(siparis_no)
+        if not SiparisTabani.gecis_gecerli_mi(siparis.durum, SiparisDurumu.ONAYLANDI):
+            raise GecersizSiparisHatasi("Bu sipariş onaylanamaz.")
+        for kalem in siparis.urunler:
+            if not self._depo_servisi.stok_var_mi(kalem.sku, kalem.miktar):
+                raise GecersizSiparisHatasi(f"Stok yetersiz: {kalem.sku}")
+        dusulenler = []
+        try:
+            for kalem in siparis.urunler:
+                self._depo_servisi.stok_dus(kalem.sku, kalem.miktar)
+                dusulenler.append(kalem)
+        except DepoHatasi as hata:
+            for kalem in dusulenler:
+                self._depo_servisi.stok_geri_ekle(kalem.sku, kalem.miktar)
+            raise GecersizSiparisHatasi(f"Stok düşülemedi: {hata}")
+        siparis.durum_degistir(SiparisDurumu.ONAYLANDI)
+        return siparis
+
+    def siparis_paketle(self, siparis_no):
+        siparis = self._siparis_deposu.id_ile_bul(siparis_no)
+        siparis.durum_degistir(SiparisDurumu.PAKETLENDI)
+        return siparis
+
+    def siparis_iptal_et(self, siparis_no):
+        siparis = self._siparis_deposu.id_ile_bul(siparis_no)
+        eski_durum = siparis.durum
+        siparis.durum_degistir(SiparisDurumu.IPTAL)
+        if eski_durum == SiparisDurumu.ONAYLANDI:
+            for kalem in siparis.urunler:
+                self._depo_servisi.stok_geri_ekle(kalem.sku, kalem.miktar)
+        return siparis
+
+    def turune_gore_toplam_hesapla(self):
+        toplamlar = {}
+        for siparis in self._siparis_deposu.hepsini_getir():
+            tur = siparis.siparis_turu_getir()
+            toplamlar[tur] = toplamlar.get(tur, 0) + siparis.toplam_hesapla()
+        return toplamlar
+
+    def musteriye_gore_listele(self, musteri_adi):
+        return self._siparis_deposu.musteriye_gore_filtrele(musteri_adi)
+
+    def gunluk_rapor(self, tarih=None):
+        tarih = tarih or date.today()
+        siparisler = [s for s in self._siparis_deposu.hepsini_getir() if s.siparis_tarihi == tarih]
+        gecerliler = [s for s in siparisler if s.durum != SiparisDurumu.IPTAL]
+        return {
+            "tarih": tarih,
+            "siparis_sayisi": len(siparisler),
+            "iptal_sayisi": len(siparisler) - len(gecerliler),
+            "toplam_tutar": sum(s.toplam_hesapla() for s in gecerliler),
+        }
