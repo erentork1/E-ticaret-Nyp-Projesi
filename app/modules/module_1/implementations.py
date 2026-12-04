@@ -1,5 +1,5 @@
-from .base import StokUrunTabani
-
+from .base import StokUrunTabani, StokDurumu
+from .exceptions import DepoHatasi
 
 class StandartUrun(StokUrunTabani):
 
@@ -68,3 +68,65 @@ class SogukZincirUrun(StokUrunTabani):
 
     def depolama_maliyeti_hesapla(self):
         return self._miktar * 5.0
+
+
+class DepoServisi:
+
+    def __init__(self, urun_deposu):
+        self._deposu = urun_deposu
+
+    def urun_ekle(self, urun):
+        self._deposu.ekle(urun)
+
+    def miktar_arttir(self, sku, miktar):
+        urun = self._deposu.sku_ile_bul(sku)
+        urun.arttir(miktar)
+        return urun.miktar
+
+    def miktar_azalt(self, sku, miktar):
+        urun = self._deposu.sku_ile_bul(sku)
+        urun.azalt(miktar)
+        return urun.miktar
+
+    def urun_tasi(self, sku, yeni_konum):
+        urun = self._deposu.sku_ile_bul(sku)
+        urun.konum = yeni_konum
+
+    def kritik_urunleri_listele(self):
+        az = self._deposu.duruma_gore_filtrele(StokDurumu.AZ_STOK)
+        yok = self._deposu.duruma_gore_filtrele(StokDurumu.STOK_YOK)
+        return az + yok
+
+    def sku_ile_ara(self, sku):
+        return self._deposu.sku_ile_bul(sku)
+
+    def doluluk_raporu(self):
+        urunler = self._deposu.hepsini_getir()
+        konumlar = {}
+        for urun in urunler:
+            konumlar[urun.konum] = konumlar.get(urun.konum, 0) + urun.miktar
+        return {
+            "urun_cesidi": len(urunler),
+            "toplam_adet": sum(urun.miktar for urun in urunler),
+            "toplam_maliyet": sum(urun.depolama_maliyeti_hesapla() for urun in urunler),
+            "durumlar": {
+                durum.value: len(self._deposu.duruma_gore_filtrele(durum))
+                for durum in StokDurumu
+            },
+            "konumlara_gore_adet": konumlar,
+        }
+
+    def stok_var_mi(self, sku, miktar):
+        if not StokUrunTabani.miktar_gecerli_mi(miktar) or miktar == 0:
+            return False
+        try:
+            urun = self._deposu.sku_ile_bul(sku)
+        except DepoHatasi:
+            return False
+        return urun.miktar >= miktar
+
+    def stok_dus(self, sku, miktar):
+        return self.miktar_azalt(sku, miktar)
+
+    def stok_geri_ekle(self, sku, miktar):
+        return self.miktar_arttir(sku, miktar)
