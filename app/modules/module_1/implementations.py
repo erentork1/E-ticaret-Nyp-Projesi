@@ -1,5 +1,6 @@
 from .base import StokUrunTabani, StokDurumu
 from .exceptions import DepoHatasi
+from .exceptions import DepoHatasi, GecersizMiktarHatasi
 
 class StandartUrun(StokUrunTabani):
 
@@ -23,6 +24,14 @@ class StandartUrun(StokUrunTabani):
     def depolama_maliyeti_hesapla(self):
         return self._miktar * 1.0
 
+    @classmethod
+    def sozlukten_uret(cls, veri):
+        return cls(veri["urun_no"], veri["sku"], veri["ad"], veri["miktar"], veri["konum"], veri["paketleme_turu"])
+
+    @classmethod
+    def satirdan_uret(cls, satir):
+        p = [parca.strip() for parca in satir.split(",")]
+        return cls(int(p[0]), p[1], p[2], int(p[3]), p[4], p[5])
 
 class KirilganUrun(StokUrunTabani):
 
@@ -46,6 +55,14 @@ class KirilganUrun(StokUrunTabani):
     def depolama_maliyeti_hesapla(self):
         return self._miktar * (1.0 + self._koruma_seviyesi * 0.5)
 
+    @classmethod
+    def sozlukten_uret(cls, veri):
+        return cls(veri["urun_no"], veri["sku"], veri["ad"], veri["miktar"], veri["konum"], veri["koruma_seviyesi"])
+
+    @classmethod
+    def satirdan_uret(cls, satir):
+        p = [parca.strip() for parca in satir.split(",")]
+        return cls(int(p[0]), p[1], p[2], int(p[3]), p[4], int(p[5]))
 
 class SogukZincirUrun(StokUrunTabani):
 
@@ -69,6 +86,14 @@ class SogukZincirUrun(StokUrunTabani):
     def depolama_maliyeti_hesapla(self):
         return self._miktar * 5.0
 
+    @classmethod
+    def sozlukten_uret(cls, veri):
+        return cls(veri["urun_no"], veri["sku"], veri["ad"], veri["miktar"], veri["konum"], veri["saklama_sicakligi"])
+
+    @classmethod
+    def satirdan_uret(cls, satir):
+        p = [parca.strip() for parca in satir.split(",")]
+        return cls(int(p[0]), p[1], p[2], int(p[3]), p[4], float(p[5]))
 
 class DepoServisi:
 
@@ -130,3 +155,79 @@ class DepoServisi:
 
     def stok_geri_ekle(self, sku, miktar):
         return self.miktar_arttir(sku, miktar)
+    def toplu_urun_ekle(self, urunler):
+        eklenenler = []
+        for urun in urunler:
+            try:
+                self._deposu.ekle(urun)
+                eklenenler.append(urun)
+            except DepoHatasi:
+                for eklenen in eklenenler:
+                    self._deposu.sil(eklenen.urun_no)
+                raise
+        return len(eklenenler)    
+
+    def urun_sil(self, sku):
+        urun = self._deposu.sku_ile_bul(sku)
+        self._deposu.sil(urun.urun_no)
+        return urun
+
+    def ada_gore_ara(self, parca):
+        aranan = parca.strip().lower()
+        return [urun for urun in self._deposu.hepsini_getir() if aranan in urun.ad.lower()]
+
+    def konuma_gore_listele(self, konum):
+        return self._deposu.konuma_gore_filtrele(konum)
+
+    def durum_listele(self, durum):
+        return self._deposu.duruma_gore_filtrele(durum)
+
+    def esik_degistir(self, yeni_esik):
+        if not StokUrunTabani.miktar_gecerli_mi(yeni_esik) or yeni_esik == 0:
+            raise GecersizMiktarHatasi(yeni_esik)
+        StokUrunTabani.KRITIK_ESIK = yeni_esik
+
+    def en_cok_stoklu(self, adet=3):
+        siralanmis = sorted(self._deposu.hepsini_getir(), key=lambda urun: urun.miktar, reverse=True)
+        return siralanmis[:adet]
+
+    def toplam_maliyet(self):
+        return sum(urun.depolama_maliyeti_hesapla() for urun in self._deposu.hepsini_getir())
+
+    def tur_bazli_maliyet(self):
+        sonuc = {}
+        for urun in self._deposu.hepsini_getir():
+            tur = type(urun).__name__
+            sonuc[tur] = sonuc.get(tur, 0) + urun.depolama_maliyeti_hesapla()
+        return sonuc
+
+class TehlikeliUrun(StokUrunTabani):
+
+    def __init__(self, urun_no, sku, ad, miktar, konum, tehlike_sinifi):
+        super().__init__(urun_no, sku, ad, miktar, konum)
+        self.tehlike_sinifi = tehlike_sinifi
+
+    @property
+    def tehlike_sinifi(self):
+        return self._tehlike_sinifi
+
+    @tehlike_sinifi.setter
+    def tehlike_sinifi(self, deger):
+        if not isinstance(deger, int) or isinstance(deger, bool) or not 1 <= deger <= 9:
+            raise ValueError("Tehlike sınıfı 1 ile 9 arasında olmalı.")
+        self._tehlike_sinifi = deger
+
+    def saklama_gereksinimi_getir(self):
+        return f"Ayrı güvenlik bölmesi, tehlike sınıfı: {self._tehlike_sinifi}"
+
+    def depolama_maliyeti_hesapla(self):
+        return self._miktar * (3.0 + self._tehlike_sinifi * 0.5)
+
+    @classmethod
+    def sozlukten_uret(cls, veri):
+        return cls(veri["urun_no"], veri["sku"], veri["ad"], veri["miktar"], veri["konum"], veri["tehlike_sinifi"])
+
+    @classmethod
+    def satirdan_uret(cls, satir):
+        p = [parca.strip() for parca in satir.split(",")]
+        return cls(int(p[0]), p[1], p[2], int(p[3]), p[4], int(p[5]))
