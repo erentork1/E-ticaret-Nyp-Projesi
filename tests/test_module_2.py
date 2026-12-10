@@ -1,4 +1,6 @@
 import pytest
+from datetime import date, timedelta
+
 
 from app.modules.module_1.exceptions import DepoHatasi
 from app.modules.module_2.base import (
@@ -273,3 +275,93 @@ def test_gunluk_rapor(servis, kalemler):
     assert rapor["siparis_sayisi"] == 2
     assert rapor["iptal_sayisi"] == 1
     assert rapor["toplam_tutar"] == 250
+
+def test_musteri_toplam_harcama(servis, kalemler):
+    servis.siparis_olustur(StandartSiparis(1, "Ali", kalemler, 3))
+    servis.siparis_olustur(ExpresSiparis(2, "Ali", kalemler, 40))
+    assert servis.musteri_toplam_harcama("Ali") == 540
+
+
+def test_iptal_edilen_harcamaya_girmez(servis, kalemler):
+    servis.siparis_olustur(StandartSiparis(1, "Ali", kalemler, 3))
+    servis.siparis_olustur(ExpresSiparis(2, "Ali", kalemler, 40))
+    servis.siparis_iptal_et(2)
+    assert servis.musteri_toplam_harcama("Ali") == 250
+
+
+def test_olmayan_musteri_harcamasi_sifir(servis):
+    assert servis.musteri_toplam_harcama("Yok") == 0
+
+
+def test_siparis_getir(servis, kalemler):
+    siparis = servis.siparis_olustur(StandartSiparis(1, "Ali", kalemler, 3))
+    assert servis.siparis_getir(1) is siparis
+
+
+def test_olmayan_siparis_getirilemez(servis):
+    with pytest.raises(GecersizSiparisHatasi):
+        servis.siparis_getir(99)
+
+
+def test_duruma_gore_listele(servis, kalemler):
+    servis.siparis_olustur(StandartSiparis(1, "Ali", kalemler, 3))
+    servis.siparis_olustur(StandartSiparis(2, "Veli", kalemler, 3))
+    servis.siparis_onayla(1)
+    assert len(servis.duruma_gore_listele(SiparisDurumu.ONAYLANDI)) == 1
+    assert len(servis.duruma_gore_listele(SiparisDurumu.OLUSTURULDU)) == 1
+
+
+def test_durum_ozeti(servis, kalemler):
+    servis.siparis_olustur(StandartSiparis(1, "Ali", kalemler, 3))
+    servis.siparis_olustur(StandartSiparis(2, "Veli", kalemler, 3))
+    servis.siparis_onayla(1)
+    assert servis.durum_ozeti() == {"approved": 1, "created": 1}
+
+
+def test_ucretsiz_kargo(servis, kalemler):
+    servis.siparis_olustur(StandartSiparis(1, "Ali", kalemler, 3))
+    assert servis.ucretsiz_kargo_mu(1) is False
+    assert servis.ucretsiz_kargo_mu(1, esik=200) is True
+
+
+def test_en_pahali_siparis(servis, kalemler):
+    servis.siparis_olustur(StandartSiparis(1, "Ali", kalemler, 3))
+    pahali = servis.siparis_olustur(ExpresSiparis(2, "Veli", kalemler, 40))
+    assert servis.en_pahali_siparis() is pahali
+
+
+def test_en_pahali_siparis_bos_depoda_none(servis):
+    assert servis.en_pahali_siparis() is None
+
+
+def test_en_cok_harcayan_musteri(servis, kalemler):
+    servis.siparis_olustur(StandartSiparis(1, "Ali", kalemler, 3))
+    servis.siparis_olustur(ExpresSiparis(2, "Veli", kalemler, 40))
+    assert servis.en_cok_harcayan_musteri() == ("Veli", 290)
+
+
+def test_en_cok_harcayan_bos_depoda_none(servis):
+    assert servis.en_cok_harcayan_musteri() is None
+
+
+def test_tarihe_gore_listele(servis, kalemler):
+    servis.siparis_olustur(StandartSiparis(1, "Ali", kalemler, 3))
+    assert len(servis.tarihe_gore_listele(date.today())) == 1
+    assert servis.tarihe_gore_listele(date.today() + timedelta(days=1)) == []
+
+
+def test_toplu_onayla(servis, depo, kalemler):
+    servis.siparis_olustur(StandartSiparis(1, "Ali", kalemler, 3))
+    servis.siparis_olustur(StandartSiparis(2, "Veli", [SiparisKalemi("TSH-01", 100, 10)], 3))
+    sonuc = servis.toplu_onayla([1, 2, 99])
+    assert sonuc["onaylanan"] == [1]
+    assert set(sonuc["reddedilen"]) == {2, 99}
+    assert depo.stoklar["TSH-01"] == 18
+
+
+def test_iptal_edilebilir_mi(servis, kalemler):
+    servis.siparis_olustur(StandartSiparis(1, "Ali", kalemler, 3))
+    assert servis.iptal_edilebilir_mi(1) is True
+    servis.siparis_onayla(1)
+    servis.siparis_paketle(1)
+    assert servis.iptal_edilebilir_mi(1) is False

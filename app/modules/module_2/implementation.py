@@ -134,3 +134,54 @@ class SiparisServisi:
             "iptal_sayisi": len(siparisler) - len(gecerliler),
             "toplam_tutar": sum(s.toplam_hesapla() for s in gecerliler),
         }
+    def siparis_getir(self, siparis_no):
+        return self._siparis_deposu.id_ile_bul(siparis_no)
+
+    def duruma_gore_listele(self, durum):
+        return self._siparis_deposu.duruma_gore_filtrele(durum)
+
+    def tarihe_gore_listele(self, tarih):
+        return [s for s in self._siparis_deposu.hepsini_getir() if s.siparis_tarihi == tarih]
+
+    def musteri_toplam_harcama(self, musteri_adi):
+        siparisler = self._siparis_deposu.musteriye_gore_filtrele(musteri_adi)
+        return sum(s.toplam_hesapla() for s in siparisler if s.durum != SiparisDurumu.IPTAL)
+
+    def en_cok_harcayan_musteri(self):
+        harcamalar = {}
+        for siparis in self._siparis_deposu.hepsini_getir():
+            if siparis.durum != SiparisDurumu.IPTAL:
+                harcamalar[siparis.musteri_adi] = harcamalar.get(siparis.musteri_adi, 0) + siparis.toplam_hesapla()
+        if not harcamalar:
+            return None
+        return max(harcamalar.items(), key=lambda cift: cift[1])
+
+    def durum_ozeti(self):
+        ozet = {}
+        for siparis in self._siparis_deposu.hepsini_getir():
+            ozet[siparis.durum.value] = ozet.get(siparis.durum.value, 0) + 1
+        return ozet
+
+    def en_pahali_siparis(self):
+        siparisler = self._siparis_deposu.hepsini_getir()
+        if not siparisler:
+            return None
+        return max(siparisler, key=lambda s: s.toplam_hesapla())
+
+    def ucretsiz_kargo_mu(self, siparis_no, esik=500):
+        return self.siparis_getir(siparis_no).toplam_hesapla() >= esik
+
+    def iptal_edilebilir_mi(self, siparis_no):
+        siparis = self.siparis_getir(siparis_no)
+        return SiparisTabani.gecis_gecerli_mi(siparis.durum, SiparisDurumu.IPTAL)
+
+    def toplu_onayla(self, numaralar):
+        onaylanan = []
+        reddedilen = {}
+        for numara in numaralar:
+            try:
+                self.siparis_onayla(numara)
+                onaylanan.append(numara)
+            except GecersizSiparisHatasi as hata:
+                reddedilen[numara] = str(hata)
+        return {"onaylanan": onaylanan, "reddedilen": reddedilen}
