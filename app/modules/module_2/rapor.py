@@ -54,4 +54,34 @@ class RaporServisi:
         if not siparisler:
             return 0.0
         iptal = len(self._deposu.duruma_gore_filtrele(SiparisDurumu.IPTAL))
-        return
+        return round(iptal * 100 / len(siparisler), 1)
+
+    def musteri_siparis_dagilimi(self):
+        sonuc = {}
+        for siparis in self._deposu.hepsini_getir():
+            sonuc[siparis.musteri_adi] = sonuc.get(siparis.musteri_adi, 0) + 1
+        return sonuc
+
+    def en_cok_siparis_veren(self):
+        dagilim = self.musteri_siparis_dagilimi()
+        if not dagilim:
+            return None
+        return max(dagilim, key=dagilim.get)
+
+    def geciken_siparisler(self, bugun=None):
+        bugun = bugun or date.today()
+        bekleyenler = [
+            s for s in self._deposu.hepsini_getir()
+            if s.durum in (SiparisDurumu.OLUSTURULDU, SiparisDurumu.ONAYLANDI)
+        ]
+        return [s for s in bekleyenler if TeslimatTahmini.gecikti_mi(s, bugun)]
+
+    def tahmini_teslimatlar(self):
+        return [(s.siparis_no, TeslimatTahmini.tahmini_tarih(s)) for s in self._gecerli_siparisler()]
+
+    def ozet(self):
+        return {
+            "siparis_sayisi": len(self._deposu.hepsini_getir()),
+            "toplam_ciro": sum(self.tur_bazli_ciro().values()),
+            "iptal_orani": self.iptal_orani(),
+        }

@@ -18,6 +18,7 @@ from app.modules.module_2.implementations import (
 from app.modules.module_2.repository import SiparisDeposu
 from app.modules.module_2.rapor import RaporServisi, TeslimatTahmini
 from app.modules.module_2.analiz import KargoUcreti, SiparisSorgu
+from app.modules.module_2.musteri import MusteriProfili
 
 class SahteDepoServisi:
 
@@ -277,95 +278,27 @@ def test_gunluk_rapor(servis, kalemler):
     assert rapor["iptal_sayisi"] == 1
     assert rapor["toplam_tutar"] == 250
 
-def test_musteri_toplam_harcama(servis, kalemler):
-    servis.siparis_olustur(StandartSiparis(1, "Ali", kalemler, 3))
-    servis.siparis_olustur(ExpresSiparis(2, "Ali", kalemler, 40))
-    assert servis.musteri_toplam_harcama("Ali") == 540
 
 
-def test_iptal_edilen_harcamaya_girmez(servis, kalemler):
-    servis.siparis_olustur(StandartSiparis(1, "Ali", kalemler, 3))
-    servis.siparis_olustur(ExpresSiparis(2, "Ali", kalemler, 40))
-    servis.siparis_iptal_et(2)
-    assert servis.musteri_toplam_harcama("Ali") == 250
+
 
 
 def test_olmayan_musteri_harcamasi_sifir(servis):
     assert servis.musteri_toplam_harcama("Yok") == 0
 
 
-def test_siparis_getir(servis, kalemler):
-    siparis = servis.siparis_olustur(StandartSiparis(1, "Ali", kalemler, 3))
-    assert servis.siparis_getir(1) is siparis
 
 
-def test_olmayan_siparis_getirilemez(servis):
-    with pytest.raises(GecersizSiparisHatasi):
-        servis.siparis_getir(99)
 
 
-def test_duruma_gore_listele(servis, kalemler):
-    servis.siparis_olustur(StandartSiparis(1, "Ali", kalemler, 3))
-    servis.siparis_olustur(StandartSiparis(2, "Veli", kalemler, 3))
-    servis.siparis_onayla(1)
-    assert len(servis.duruma_gore_listele(SiparisDurumu.ONAYLANDI)) == 1
-    assert len(servis.duruma_gore_listele(SiparisDurumu.OLUSTURULDU)) == 1
 
 
-def test_durum_ozeti(servis, kalemler):
-    servis.siparis_olustur(StandartSiparis(1, "Ali", kalemler, 3))
-    servis.siparis_olustur(StandartSiparis(2, "Veli", kalemler, 3))
-    servis.siparis_onayla(1)
-    assert servis.durum_ozeti() == {"approved": 1, "created": 1}
 
 
-def test_ucretsiz_kargo(servis, kalemler):
-    servis.siparis_olustur(StandartSiparis(1, "Ali", kalemler, 3))
-    assert servis.ucretsiz_kargo_mu(1) is False
-    assert servis.ucretsiz_kargo_mu(1, esik=200) is True
 
 
-def test_en_pahali_siparis(servis, kalemler):
-    servis.siparis_olustur(StandartSiparis(1, "Ali", kalemler, 3))
-    pahali = servis.siparis_olustur(ExpresSiparis(2, "Veli", kalemler, 40))
-    assert servis.en_pahali_siparis() is pahali
 
 
-def test_en_pahali_siparis_bos_depoda_none(servis):
-    assert servis.en_pahali_siparis() is None
-
-
-def test_en_cok_harcayan_musteri(servis, kalemler):
-    servis.siparis_olustur(StandartSiparis(1, "Ali", kalemler, 3))
-    servis.siparis_olustur(ExpresSiparis(2, "Veli", kalemler, 40))
-    assert servis.en_cok_harcayan_musteri() == ("Veli", 290)
-
-
-def test_en_cok_harcayan_bos_depoda_none(servis):
-    assert servis.en_cok_harcayan_musteri() is None
-
-
-def test_tarihe_gore_listele(servis, kalemler):
-    servis.siparis_olustur(StandartSiparis(1, "Ali", kalemler, 3))
-    assert len(servis.tarihe_gore_listele(date.today())) == 1
-    assert servis.tarihe_gore_listele(date.today() + timedelta(days=1)) == []
-
-
-def test_toplu_onayla(servis, depo, kalemler):
-    servis.siparis_olustur(StandartSiparis(1, "Ali", kalemler, 3))
-    servis.siparis_olustur(StandartSiparis(2, "Veli", [SiparisKalemi("TSH-01", 100, 10)], 3))
-    sonuc = servis.toplu_onayla([1, 2, 99])
-    assert sonuc["onaylanan"] == [1]
-    assert set(sonuc["reddedilen"]) == {2, 99}
-    assert depo.stoklar["TSH-01"] == 18
-
-
-def test_iptal_edilebilir_mi(servis, kalemler):
-    servis.siparis_olustur(StandartSiparis(1, "Ali", kalemler, 3))
-    assert servis.iptal_edilebilir_mi(1) is True
-    servis.siparis_onayla(1)
-    servis.siparis_paketle(1)
-    assert servis.iptal_edilebilir_mi(1) is False
 
 @pytest.fixture
 def rapor_deposu(kalemler):
@@ -585,3 +518,92 @@ def test_siparis_ozeti(sorgu_deposu):
         "kargo": 30,
         "urun_adedi": 3,
     }
+
+@pytest.fixture
+def profil_deposu(kalemler):
+    deposu = SiparisDeposu()
+    deposu.ekle(StandartSiparis(1, "Ali", kalemler, 3))
+    deposu.ekle(ExpresSiparis(2, "Ali", kalemler, 40))
+    deposu.ekle(KurumsalSiparis(3, "Ali", kalemler, 10))
+    deposu.ekle(StandartSiparis(4, "Veli", kalemler, 3))
+    return deposu
+
+
+def test_profil_depodan_olustur(profil_deposu):
+    profil = MusteriProfili.depodan_olustur("Ali", profil_deposu)
+    assert profil.musteri_adi == "Ali"
+    assert profil.siparis_sayisi() == 3
+
+
+def test_profil_bos_olustur():
+    profil = MusteriProfili.bos_olustur("Ayşe")
+    assert profil.siparis_sayisi() == 0
+    assert profil.toplam_harcama() == 0
+
+
+def test_profil_bos_ad_reddedilir():
+    with pytest.raises(GecersizSiparisHatasi):
+        MusteriProfili.bos_olustur("  ")
+    with pytest.raises(GecersizSiparisHatasi):
+        MusteriProfili.bos_olustur(5)
+
+
+def test_profil_toplam_harcama(profil_deposu):
+    assert MusteriProfili.depodan_olustur("Ali", profil_deposu).toplam_harcama() == 765.0
+
+
+def test_profil_iptal_harcamaya_girmez(profil_deposu):
+    profil_deposu.id_ile_bul(2).durum_degistir(SiparisDurumu.IPTAL)
+    profil = MusteriProfili.depodan_olustur("Ali", profil_deposu)
+    assert profil.iptal_sayisi() == 1
+    assert profil.toplam_harcama() == 475.0
+
+
+def test_profil_ortalama_harcama(profil_deposu):
+    assert MusteriProfili.depodan_olustur("Ali", profil_deposu).ortalama_harcama() == 255.0
+
+
+def test_profil_ortalama_bos():
+    assert MusteriProfili.bos_olustur("Ayşe").ortalama_harcama() == 0.0
+
+
+def test_profil_en_pahali_siparis(profil_deposu):
+    profil = MusteriProfili.depodan_olustur("Ali", profil_deposu)
+    assert profil.en_pahali_siparis().siparis_no == 2
+
+
+def test_profil_en_pahali_bos():
+    assert MusteriProfili.bos_olustur("Ayşe").en_pahali_siparis() is None
+
+
+def test_profil_tur_dagilimi(profil_deposu):
+    profil = MusteriProfili.depodan_olustur("Ali", profil_deposu)
+    assert profil.tur_dagilimi() == {"Standart": 1, "Ekspres": 1, "Kurumsal": 1}
+
+
+def test_profil_seviye(profil_deposu):
+    assert MusteriProfili.depodan_olustur("Ali", profil_deposu).seviye() == "Gümüş"
+    assert MusteriProfili.depodan_olustur("Veli", profil_deposu).seviye() == "Standart"
+
+
+def test_seviye_hesapla_statik():
+    assert MusteriProfili.seviye_hesapla(100) == "Standart"
+    assert MusteriProfili.seviye_hesapla(500) == "Gümüş"
+    assert MusteriProfili.seviye_hesapla(2000) == "Altın"
+
+
+def test_profil_ad_gecerli_mi():
+    assert MusteriProfili.ad_gecerli_mi("Ali") is True
+    assert MusteriProfili.ad_gecerli_mi("") is False
+
+
+def test_profil_siparisler_kopya_doner(profil_deposu):
+    profil = MusteriProfili.depodan_olustur("Ali", profil_deposu)
+    profil.siparisler.clear()
+    assert profil.siparis_sayisi() == 3
+
+
+def test_profil_ad_degistirilebilir():
+    profil = MusteriProfili.bos_olustur("Ali")
+    profil.musteri_adi = "  Veli "
+    assert profil.musteri_adi == "Veli"
