@@ -1,6 +1,7 @@
 class DepoHatasi(Exception):
     pass
 
+
 class UrunBulunamadiHatasi(DepoHatasi):
     def __init__(self, sku):
         self.sku = sku

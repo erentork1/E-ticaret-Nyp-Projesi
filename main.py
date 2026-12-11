@@ -8,7 +8,7 @@ from app.modules.module_1.repository import UrunDeposu
 
 from app.modules.module_1.exceptions import DepoHatasi
 from app.modules.module_2.base import GecersizSiparisHatasi, SiparisKalemi
-from app.modules.module_2.implementation import (
+from app.modules.module_2.implementations import (
     ExpresSiparis,
     KurumsalSiparis,
     SiparisServisi,
