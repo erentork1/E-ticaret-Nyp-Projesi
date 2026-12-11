@@ -578,3 +578,109 @@ def test_saklama_gereksinimleri(servis):
     sonuc = servis.saklama_gereksinimleri()
     assert set(sonuc) == {"A-1", "S-1"}
     assert "Soğutmalı" in sonuc["S-1"]
+
+def test_ada_gore_sirala(servis):
+    servis.urun_ekle(StandartUrun(1, "A-1", "Zeytin", 10, "R-1", "Kutu"))
+    servis.urun_ekle(StandartUrun(2, "B-1", "Armut", 10, "R-1", "Kutu"))
+    assert [u.ad for u in servis.ada_gore_sirala()] == ["Armut", "Zeytin"]
+    assert [u.ad for u in servis.ada_gore_sirala(ters=True)] == ["Zeytin", "Armut"]
+
+
+def test_miktara_gore_sirala(servis):
+    servis.urun_ekle(standart(no=1, sku="A-1", miktar=30))
+    servis.urun_ekle(standart(no=2, sku="B-1", miktar=5))
+    servis.urun_ekle(standart(no=3, sku="C-1", miktar=15))
+    assert [u.miktar for u in servis.miktara_gore_sirala()] == [5, 15, 30]
+    assert [u.miktar for u in servis.miktara_gore_sirala(ters=True)] == [30, 15, 5]
+
+
+def test_maliyete_gore_sirala(servis):
+    servis.urun_ekle(standart(no=1, sku="A-1", miktar=10))
+    servis.urun_ekle(SogukZincirUrun(2, "S-1", "Süt", 10, "C-1", 4))
+    assert [u.sku for u in servis.maliyete_gore_sirala()] == ["A-1", "S-1"]
+
+
+def test_miktar_araligina_gore_filtrele(servis):
+    servis.urun_ekle(standart(no=1, sku="A-1", miktar=5))
+    servis.urun_ekle(standart(no=2, sku="B-1", miktar=20))
+    servis.urun_ekle(standart(no=3, sku="C-1", miktar=50))
+    sonuc = servis.miktar_araligina_gore_filtrele(10, 30)
+    assert [u.sku for u in sonuc] == ["B-1"]
+
+
+def test_miktar_araligi_gecersiz(servis):
+    with pytest.raises(GecersizMiktarHatasi):
+        servis.miktar_araligina_gore_filtrele(30, 10)
+    with pytest.raises(GecersizMiktarHatasi):
+        servis.miktar_araligina_gore_filtrele(-1, 10)
+
+
+def test_en_pahali_depolanan(servis):
+    servis.urun_ekle(standart(no=1, sku="A-1", miktar=10))
+    pahali = SogukZincirUrun(2, "S-1", "Süt", 10, "C-1", 4)
+    servis.urun_ekle(pahali)
+    assert servis.en_pahali_depolanan() is pahali
+
+
+def test_en_pahali_depolanan_bos_depo(servis):
+    assert servis.en_pahali_depolanan() is None
+
+
+def test_ortalama_miktar(servis):
+    servis.urun_ekle(standart(no=1, sku="A-1", miktar=10))
+    servis.urun_ekle(standart(no=2, sku="B-1", miktar=21))
+    assert servis.ortalama_miktar() == 15.5
+
+
+def test_ortalama_miktar_bos_depo(servis):
+    assert servis.ortalama_miktar() == 0.0
+
+
+def test_konumlari_listele(servis):
+    servis.urun_ekle(standart(no=1, sku="A-1", konum="R-2"))
+    servis.urun_ekle(standart(no=2, sku="B-1", konum="R-1"))
+    servis.urun_ekle(standart(no=3, sku="C-1", konum="R-1"))
+    assert servis.konumlari_listele() == ["R-1", "R-2"]
+
+
+def test_turune_gore_listele(servis):
+    servis.urun_ekle(standart(no=1, sku="A-1"))
+    servis.urun_ekle(KirilganUrun(2, "B-1", "Bardak", 10, "B-2", 2))
+    assert len(servis.turune_gore_listele(KirilganUrun)) == 1
+    assert len(servis.turune_gore_listele(StokUrunTabani)) == 2
+
+def test_toplam_adet(servis):
+    servis.urun_ekle(standart(no=1, sku="A-1", miktar=10))
+    servis.urun_ekle(standart(no=2, sku="B-1", miktar=25))
+    assert servis.toplam_adet() == 35
+
+
+def test_toplam_adet_bos_depo(servis):
+    assert servis.toplam_adet() == 0
+
+
+def test_urun_sayisi(servis):
+    servis.urun_ekle(standart(no=1, sku="A-1"))
+    servis.urun_ekle(standart(no=2, sku="B-1"))
+    assert servis.urun_sayisi() == 2
+
+
+def test_en_az_stoklu(servis):
+    servis.urun_ekle(standart(no=1, sku="A-1", miktar=30))
+    servis.urun_ekle(standart(no=2, sku="B-1", miktar=2))
+    servis.urun_ekle(standart(no=3, sku="C-1", miktar=9))
+    assert [u.sku for u in servis.en_az_stoklu(2)] == ["B-1", "C-1"]
+
+
+def test_konumdaki_adet(servis):
+    servis.urun_ekle(standart(no=1, sku="A-1", miktar=10, konum="R-1"))
+    servis.urun_ekle(standart(no=2, sku="B-1", miktar=15, konum="R-1"))
+    servis.urun_ekle(standart(no=3, sku="C-1", miktar=40, konum="R-2"))
+    assert servis.konumdaki_adet("R-1") == 25
+    assert servis.konumdaki_adet("YOK") == 0
+
+
+def test_sku_var_mi(servis):
+    servis.urun_ekle(standart())
+    assert servis.sku_var_mi("TSH-01") is True
+    assert servis.sku_var_mi("YOK-99") is False

@@ -270,7 +270,59 @@ class DepoServisi:
 
     def saklama_gereksinimleri(self):
         return {urun.sku: urun.saklama_gereksinimi_getir() for urun in self._deposu.hepsini_getir()}
-        
+
+    def ada_gore_sirala(self, ters=False):
+        return sorted(self._deposu.hepsini_getir(), key=lambda urun: urun.ad.lower(), reverse=ters)
+
+    def miktara_gore_sirala(self, ters=False):
+        return sorted(self._deposu.hepsini_getir(), key=lambda urun: urun.miktar, reverse=ters)
+
+    def maliyete_gore_sirala(self, ters=False):
+        return sorted(self._deposu.hepsini_getir(), key=lambda urun: urun.depolama_maliyeti_hesapla(), reverse=ters)
+
+    def miktar_araligina_gore_filtrele(self, alt, ust):
+        if not StokUrunTabani.miktar_gecerli_mi(alt) or not StokUrunTabani.miktar_gecerli_mi(ust) or alt > ust:
+            raise GecersizMiktarHatasi((alt, ust))
+        return [urun for urun in self._deposu.hepsini_getir() if alt <= urun.miktar <= ust]
+
+    def en_pahali_depolanan(self):
+        urunler = self._deposu.hepsini_getir()
+        if not urunler:
+            return None
+        return max(urunler, key=lambda urun: urun.depolama_maliyeti_hesapla())
+
+    def ortalama_miktar(self):
+        urunler = self._deposu.hepsini_getir()
+        if not urunler:
+            return 0.0
+        return round(sum(urun.miktar for urun in urunler) / len(urunler), 1)
+
+    def konumlari_listele(self):
+        return sorted({urun.konum for urun in self._deposu.hepsini_getir()})
+
+    def turune_gore_listele(self, tur):
+        return [urun for urun in self._deposu.hepsini_getir() if isinstance(urun, tur)]    
+
+    def toplam_adet(self):
+        return sum(urun.miktar for urun in self._deposu.hepsini_getir())
+
+    def urun_sayisi(self):
+        return len(self._deposu.hepsini_getir())
+
+    def en_az_stoklu(self, adet=3):
+        siralanmis = sorted(self._deposu.hepsini_getir(), key=lambda urun: urun.miktar)
+        return siralanmis[:adet]
+
+    def konumdaki_adet(self, konum):
+        return sum(urun.miktar for urun in self._deposu.konuma_gore_filtrele(konum))
+
+    def sku_var_mi(self, sku):
+        try:
+            self._deposu.sku_ile_bul(sku)
+        except DepoHatasi:
+            return False
+        return True
+
 class TehlikeliUrun(StokUrunTabani):
 
     def __init__(self, urun_no, sku, ad, miktar, konum, tehlike_sinifi):
