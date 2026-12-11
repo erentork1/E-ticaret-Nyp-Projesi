@@ -519,3 +519,62 @@ def test_defter_olmadan_servis_calisir(servis):
     assert servis.hareket_sayisi() == 0
     assert servis.hareket_gecmisi("TSH-01") == []
     assert servis.net_degisim("TSH-01") == 0
+
+def test_konum_doluluk_yuzdesi(servis):
+    servis.urun_ekle(standart(no=1, sku="A-1", miktar=20, konum="R-1"))
+    servis.urun_ekle(standart(no=2, sku="B-1", miktar=30, konum="R-1"))
+    servis.urun_ekle(standart(no=3, sku="C-1", miktar=10, konum="R-2"))
+    assert servis.konum_doluluk_yuzdesi(100) == {"R-1": 50.0, "R-2": 10.0}
+
+
+def test_konum_doluluk_gecersiz_kapasite(servis):
+    with pytest.raises(GecersizMiktarHatasi):
+        servis.konum_doluluk_yuzdesi(0)
+    with pytest.raises(GecersizMiktarHatasi):
+        servis.konum_doluluk_yuzdesi(-5)
+
+
+def test_tur_bazli_adet(servis):
+    servis.urun_ekle(standart(no=1, sku="A-1", miktar=10))
+    servis.urun_ekle(standart(no=2, sku="B-1", miktar=5))
+    servis.urun_ekle(KirilganUrun(3, "C-1", "Bardak", 7, "B-2", 2))
+    assert servis.tur_bazli_adet() == {"StandartUrun": 15, "KirilganUrun": 7}
+
+
+def test_tur_bazli_cesit(servis):
+    servis.urun_ekle(standart(no=1, sku="A-1"))
+    servis.urun_ekle(standart(no=2, sku="B-1"))
+    servis.urun_ekle(TehlikeliUrun(3, "K-1", "Çözücü", 10, "D-1", 2))
+    assert servis.tur_bazli_cesit() == {"StandartUrun": 2, "TehlikeliUrun": 1}
+
+
+def test_kritik_urun_raporu(servis):
+    servis.urun_ekle(standart(no=1, sku="A-1", miktar=50))
+    servis.urun_ekle(standart(no=2, sku="B-1", miktar=3))
+    servis.urun_ekle(standart(no=3, sku="C-1", miktar=0))
+    rapor = servis.kritik_urun_raporu()
+    assert len(rapor) == 2
+    assert {satir["durum"] for satir in rapor} == {"low_stock", "out_of_stock"}
+
+
+def test_kritik_urun_raporu_bos(servis):
+    servis.urun_ekle(standart(miktar=50))
+    assert servis.kritik_urun_raporu() == []
+
+
+def test_stoksuz_oran(servis):
+    servis.urun_ekle(standart(no=1, sku="A-1", miktar=0))
+    servis.urun_ekle(standart(no=2, sku="B-1", miktar=50))
+    assert servis.stoksuz_oran() == 50.0
+
+
+def test_stoksuz_oran_bos_depo(servis):
+    assert servis.stoksuz_oran() == 0.0
+
+
+def test_saklama_gereksinimleri(servis):
+    servis.urun_ekle(standart(no=1, sku="A-1"))
+    servis.urun_ekle(SogukZincirUrun(2, "S-1", "Süt", 10, "C-1", 4))
+    sonuc = servis.saklama_gereksinimleri()
+    assert set(sonuc) == {"A-1", "S-1"}
+    assert "Soğutmalı" in sonuc["S-1"]

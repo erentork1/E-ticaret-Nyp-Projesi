@@ -233,6 +233,44 @@ class DepoServisi:
     def hareket_sayisi(self):
         return 0 if self._hareketler is None else self._hareketler.sayi()
 
+    def konum_doluluk_yuzdesi(self, kapasite):
+        if not StokUrunTabani.miktar_gecerli_mi(kapasite) or kapasite == 0:
+            raise GecersizMiktarHatasi(kapasite)
+        konumlar = {}
+        for urun in self._deposu.hepsini_getir():
+            konumlar[urun.konum] = konumlar.get(urun.konum, 0) + urun.miktar
+        return {konum: round(adet * 100 / kapasite, 1) for konum, adet in konumlar.items()}
+
+    def tur_bazli_adet(self):
+        sonuc = {}
+        for urun in self._deposu.hepsini_getir():
+            tur = type(urun).__name__
+            sonuc[tur] = sonuc.get(tur, 0) + urun.miktar
+        return sonuc
+
+    def tur_bazli_cesit(self):
+        sonuc = {}
+        for urun in self._deposu.hepsini_getir():
+            tur = type(urun).__name__
+            sonuc[tur] = sonuc.get(tur, 0) + 1
+        return sonuc
+
+    def kritik_urun_raporu(self):
+        return [
+            {"sku": urun.sku, "ad": urun.ad, "miktar": urun.miktar, "durum": urun.durum.value}
+            for urun in self.kritik_urunleri_listele()
+        ]
+
+    def stoksuz_oran(self):
+        urunler = self._deposu.hepsini_getir()
+        if not urunler:
+            return 0.0
+        yok = len(self._deposu.duruma_gore_filtrele(StokDurumu.STOK_YOK))
+        return round(yok * 100 / len(urunler), 1)
+
+    def saklama_gereksinimleri(self):
+        return {urun.sku: urun.saklama_gereksinimi_getir() for urun in self._deposu.hepsini_getir()}
+        
 class TehlikeliUrun(StokUrunTabani):
 
     def __init__(self, urun_no, sku, ad, miktar, konum, tehlike_sinifi):
