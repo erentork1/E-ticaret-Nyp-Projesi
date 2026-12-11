@@ -7,7 +7,7 @@ from app.modules.module_2.implementations import (
     StandartSiparis,
 )
 from app.modules.module_2.repository import SiparisDeposu
-
+from app.modules.module_2.rapor import RaporServisi, TeslimatTahmini
 
 class SahteDepoServisi:
 
@@ -33,8 +33,8 @@ class SahteDepoServisi:
 
 def calistir():
     depo = SahteDepoServisi({"TSH-01": 20, "CAM-01": 8})
-    servis = SiparisServisi(SiparisDeposu(), depo)
-
+    siparis_deposu = SiparisDeposu()
+    servis = SiparisServisi(siparis_deposu, depo)
     servis.siparis_olustur(StandartSiparis(1, "Ali", [SiparisKalemi("TSH-01", 2, 100)], 3))
     servis.siparis_olustur(ExpresSiparis(2, "Ayşe", [SiparisKalemi("CAM-01", 3, 50)], 40))
     servis.siparis_olustur(KurumsalSiparis(3, "Ali", [SiparisKalemi("TSH-01", 100, 90)], 10))
@@ -71,6 +71,13 @@ def calistir():
     print(servis.turune_gore_toplam_hesapla())
     print(servis.gunluk_rapor())
 
+    print("\n--- Rapor ve teslimat tahmini ---")
+    rapor = RaporServisi(siparis_deposu)
+    print("Tür bazlı ciro:", rapor.tur_bazli_ciro())
+    print("İptal oranı (%):", rapor.iptal_orani())
+    print("En çok sipariş veren:", rapor.en_cok_siparis_veren())
+    print("Tahmini teslimatlar:", rapor.tahmini_teslimatlar())
+    print("Özet:", rapor.ozet())
 
 if __name__ == "__main__":
     calistir()

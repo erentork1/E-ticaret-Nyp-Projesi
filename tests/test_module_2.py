@@ -16,7 +16,8 @@ from app.modules.module_2.implementations import (
     StandartSiparis,
 )
 from app.modules.module_2.repository import SiparisDeposu
-
+from app.modules.module_2.rapor import RaporServisi, TeslimatTahmini
+from app.modules.module_2.analiz import KargoUcreti, SiparisSorgu
 
 class SahteDepoServisi:
 
@@ -365,3 +366,222 @@ def test_iptal_edilebilir_mi(servis, kalemler):
     servis.siparis_onayla(1)
     servis.siparis_paketle(1)
     assert servis.iptal_edilebilir_mi(1) is False
+
+@pytest.fixture
+def rapor_deposu(kalemler):
+    deposu = SiparisDeposu()
+    deposu.ekle(StandartSiparis(1, "Ali", kalemler, 3))
+    deposu.ekle(ExpresSiparis(2, "Veli", kalemler, 40))
+    deposu.ekle(KurumsalSiparis(3, "Ali", kalemler, 10))
+    return deposu
+
+
+def test_teslimat_gun_sayisi(kalemler):
+    assert TeslimatTahmini.gun_sayisi(StandartSiparis(1, "Ali", kalemler, 3)) == 3
+    assert TeslimatTahmini.gun_sayisi(ExpresSiparis(2, "Ali", kalemler, 40)) == 1
+    assert TeslimatTahmini.gun_sayisi(KurumsalSiparis(3, "Ali", kalemler, 10)) == 2
+
+
+def test_tahmini_tarih(kalemler):
+    siparis = StandartSiparis(1, "Ali", kalemler, 3, siparis_tarihi=date(2026, 12, 1))
+    assert TeslimatTahmini.tahmini_tarih(siparis) == date(2026, 12, 4)
+
+
+def test_gecikti_mi(kalemler):
+    siparis = StandartSiparis(1, "Ali", kalemler, 3, siparis_tarihi=date(2026, 12, 1))
+    assert TeslimatTahmini.gecikti_mi(siparis, date(2026, 12, 5)) is True
+    assert TeslimatTahmini.gecikti_mi(siparis, date(2026, 12, 4)) is False
+
+
+def test_tur_bazli_ciro(rapor_deposu):
+    assert RaporServisi(rapor_deposu).tur_bazli_ciro() == {"Standart": 250, "Ekspres": 290, "Kurumsal": 225.0}
+
+
+def test_iptal_edilen_ciroya_girmez(rapor_deposu):
+    rapor_deposu.id_ile_bul(2).durum_degistir(SiparisDurumu.IPTAL)
+    assert "Ekspres" not in RaporServisi(rapor_deposu).tur_bazli_ciro()
+
+
+def test_gunluk_ciro(rapor_deposu):
+    assert RaporServisi(rapor_deposu).gunluk_ciro() == {date.today(): 765.0}
+
+
+def test_iptal_orani(rapor_deposu):
+    rapor_deposu.id_ile_bul(2).durum_degistir(SiparisDurumu.IPTAL)
+    assert RaporServisi(rapor_deposu).iptal_orani() == 33.3
+
+
+def test_iptal_orani_bos_depo():
+    assert RaporServisi(SiparisDeposu()).iptal_orani() == 0.0
+
+
+def test_musteri_siparis_dagilimi(rapor_deposu):
+    assert RaporServisi(rapor_deposu).musteri_siparis_dagilimi() == {"Ali": 2, "Veli": 1}
+
+
+def test_en_cok_siparis_veren(rapor_deposu):
+    assert RaporServisi(rapor_deposu).en_cok_siparis_veren() == "Ali"
+
+
+def test_en_cok_siparis_veren_bos_depo():
+    assert RaporServisi(SiparisDeposu()).en_cok_siparis_veren() is None
+
+
+def test_geciken_siparisler(kalemler):
+    deposu = SiparisDeposu()
+    deposu.ekle(StandartSiparis(1, "Ali", kalemler, 3, siparis_tarihi=date(2026, 12, 1)))
+    deposu.ekle(StandartSiparis(2, "Veli", kalemler, 3, siparis_tarihi=date(2026, 12, 9)))
+    sonuc = RaporServisi(deposu).geciken_siparisler(date(2026, 12, 10))
+    assert [s.siparis_no for s in sonuc] == [1]
+
+
+def test_paketlenen_siparis_geciken_sayilmaz(kalemler):
+    deposu = SiparisDeposu()
+    siparis = StandartSiparis(1, "Ali", kalemler, 3, siparis_tarihi=date(2026, 12, 1))
+    siparis.durum_degistir(SiparisDurumu.ONAYLANDI)
+    siparis.durum_degistir(SiparisDurumu.PAKETLENDI)
+    deposu.ekle(siparis)
+    assert RaporServisi(deposu).geciken_siparisler(date(2026, 12, 10)) == []
+
+
+def test_tahmini_teslimatlar(kalemler):
+    deposu = SiparisDeposu()
+    deposu.ekle(StandartSiparis(1, "Ali", kalemler, 3, siparis_tarihi=date(2026, 12, 1)))
+    assert RaporServisi(deposu).tahmini_teslimatlar() == [(1, date(2026, 12, 4))]
+
+
+def test_rapor_ozeti(rapor_deposu):
+    assert RaporServisi(rapor_deposu).ozet() == {"siparis_sayisi": 3, "toplam_ciro": 765.0, "iptal_orani": 0.0}
+
+@pytest.fixture
+def sorgu_deposu(kalemler):
+    deposu = SiparisDeposu()
+    deposu.ekle(StandartSiparis(1, "Ali", kalemler, 3, siparis_tarihi=date(2026, 12, 5)))
+    deposu.ekle(ExpresSiparis(2, "Veli", kalemler, 40, siparis_tarihi=date(2026, 12, 1)))
+    deposu.ekle(KurumsalSiparis(3, "Ali", kalemler, 10, siparis_tarihi=date(2026, 12, 3)))
+    return deposu
+
+
+def test_kargo_ucreti_hesapla():
+    assert KargoUcreti.hesapla(250) == 30
+    assert KargoUcreti.hesapla(500) == 0
+    assert KargoUcreti.hesapla(1200) == 0
+
+
+def test_kargo_ucreti_gecersiz_tutar():
+    with pytest.raises(GecersizSiparisHatasi):
+        KargoUcreti.hesapla(-5)
+    with pytest.raises(GecersizSiparisHatasi):
+        KargoUcreti.hesapla("yüz")
+
+
+def test_kargo_tutar_gecerli_mi():
+    assert KargoUcreti.tutar_gecerli_mi(0) is True
+    assert KargoUcreti.tutar_gecerli_mi(-1) is False
+    assert KargoUcreti.tutar_gecerli_mi(True) is False
+
+
+def test_kargo_siparis_icin(kalemler):
+    assert KargoUcreti.siparis_icin(ExpresSiparis(1, "Ali", kalemler, 40)) == 30
+    buyuk = StandartSiparis(2, "Ali", [SiparisKalemi("TSH-01", 10, 100)], 3)
+    assert KargoUcreti.siparis_icin(buyuk) == 0
+
+
+def test_tutara_gore_sirala(sorgu_deposu):
+    sorgu = SiparisSorgu(sorgu_deposu)
+    assert [s.siparis_no for s in sorgu.tutara_gore_sirala()] == [3, 1, 2]
+    assert [s.siparis_no for s in sorgu.tutara_gore_sirala(ters=True)] == [2, 1, 3]
+
+
+def test_tarihe_gore_sirala(sorgu_deposu):
+    sorgu = SiparisSorgu(sorgu_deposu)
+    assert [s.siparis_no for s in sorgu.tarihe_gore_sirala()] == [2, 3, 1]
+    assert [s.siparis_no for s in sorgu.tarihe_gore_sirala(ters=True)] == [1, 3, 2]
+
+
+def test_musteriye_gore_sirala(sorgu_deposu):
+    assert [s.siparis_no for s in SiparisSorgu(sorgu_deposu).musteriye_gore_sirala()] == [1, 3, 2]
+
+
+def test_tutar_araligina_gore_filtrele(sorgu_deposu):
+    sonuc = SiparisSorgu(sorgu_deposu).tutar_araligina_gore_filtrele(230, 260)
+    assert [s.siparis_no for s in sonuc] == [1]
+
+
+def test_tutar_araligi_gecersiz(sorgu_deposu):
+    sorgu = SiparisSorgu(sorgu_deposu)
+    with pytest.raises(GecersizSiparisHatasi):
+        sorgu.tutar_araligina_gore_filtrele(300, 100)
+    with pytest.raises(GecersizSiparisHatasi):
+        sorgu.tutar_araligina_gore_filtrele(-1, 100)
+
+
+def test_sku_iceren_siparisler(sorgu_deposu):
+    sorgu = SiparisSorgu(sorgu_deposu)
+    assert len(sorgu.sku_iceren_siparisler("TSH-01")) == 3
+    assert sorgu.sku_iceren_siparisler("YOK-99") == []
+
+
+def test_musteri_adi_ara(sorgu_deposu):
+    sorgu = SiparisSorgu(sorgu_deposu)
+    assert len(sorgu.musteri_adi_ara("ali")) == 2
+    assert sorgu.musteri_adi_ara("xyz") == []
+
+
+def test_turune_gore_listele(sorgu_deposu):
+    sorgu = SiparisSorgu(sorgu_deposu)
+    assert len(sorgu.turune_gore_listele(ExpresSiparis)) == 1
+    assert len(sorgu.turune_gore_listele(SiparisTabani)) == 3
+
+
+def test_en_pahali_n(sorgu_deposu):
+    sonuc = SiparisSorgu(sorgu_deposu).en_pahali_n(2)
+    assert [s.siparis_no for s in sonuc] == [2, 1]
+
+
+def test_siparis_urun_adedi(sorgu_deposu):
+    assert SiparisSorgu(sorgu_deposu).siparis_urun_adedi(1) == 3
+
+
+def test_olmayan_siparisin_urun_adedi_hata_verir(sorgu_deposu):
+    with pytest.raises(GecersizSiparisHatasi):
+        SiparisSorgu(sorgu_deposu).siparis_urun_adedi(99)
+
+
+def test_toplam_urun_adedi(sorgu_deposu):
+    assert SiparisSorgu(sorgu_deposu).toplam_urun_adedi() == 9
+
+
+def test_sku_satis_raporu(sorgu_deposu):
+    assert SiparisSorgu(sorgu_deposu).sku_satis_raporu() == {"TSH-01": 6, "CAM-01": 3}
+
+
+def test_iptal_edilen_satis_raporuna_girmez(sorgu_deposu):
+    sorgu_deposu.id_ile_bul(1).durum_degistir(SiparisDurumu.IPTAL)
+    sorgu = SiparisSorgu(sorgu_deposu)
+    assert sorgu.sku_satis_raporu() == {"TSH-01": 4, "CAM-01": 2}
+    assert sorgu.toplam_urun_adedi() == 6
+
+
+def test_en_cok_satilan_sku(sorgu_deposu):
+    assert SiparisSorgu(sorgu_deposu).en_cok_satilan_sku() == "TSH-01"
+
+
+def test_en_cok_satilan_sku_bos_depo():
+    assert SiparisSorgu(SiparisDeposu()).en_cok_satilan_sku() is None
+
+
+def test_kargo_ucreti_toplami(sorgu_deposu):
+    assert SiparisSorgu(sorgu_deposu).kargo_ucreti_toplami() == 90
+
+
+def test_siparis_ozeti(sorgu_deposu):
+    ozet = SiparisSorgu(sorgu_deposu).siparis_ozeti(2)
+    assert ozet == {
+        "siparis_no": 2,
+        "musteri": "Veli",
+        "tur": "Ekspres",
+        "tutar": 290,
+        "kargo": 30,
+        "urun_adedi": 3,
+    }
