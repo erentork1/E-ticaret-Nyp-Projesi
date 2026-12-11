@@ -16,7 +16,7 @@ from app.modules.module_1.implementations import (
     TehlikeliUrun,
 )
 from app.modules.module_1.repository import UrunDeposu
-
+from app.modules.module_1.hareket import HareketDefteri, HareketTuru, StokHareketi
 
 @pytest.fixture
 def servis():
@@ -415,3 +415,107 @@ def test_esik_gecersiz(servis):
         servis.esik_degistir(-3)
     with pytest.raises(GecersizMiktarHatasi):
         servis.esik_degistir(0)
+
+@pytest.fixture
+def izlemeli_servis():
+    return DepoServisi(UrunDeposu(), HareketDefteri())
+
+
+def test_hareket_olusturma():
+    hareket = StokHareketi.giris_olustur("TSH-01", 5, "sayım")
+    assert hareket.sku == "TSH-01"
+    assert hareket.tur == HareketTuru.GIRIS
+    assert hareket.miktar == 5
+    assert hareket.aciklama == "sayım"
+
+
+def test_hareket_cikis_olustur():
+    assert StokHareketi.cikis_olustur("TSH-01", 3).tur == HareketTuru.CIKIS
+
+
+def test_hareket_gecersiz_miktar():
+    with pytest.raises(GecersizMiktarHatasi):
+        StokHareketi.giris_olustur("TSH-01", 0)
+    with pytest.raises(GecersizMiktarHatasi):
+        StokHareketi.cikis_olustur("TSH-01", -2)
+
+
+def test_hareket_gecersiz_tur():
+    with pytest.raises(ValueError):
+        StokHareketi("TSH-01", "giris", 5)
+
+
+def test_hareket_tur_gecerli_mi():
+    assert StokHareketi.tur_gecerli_mi(HareketTuru.GIRIS) is True
+    assert StokHareketi.tur_gecerli_mi("giris") is False
+
+
+def test_hareket_isaretli_miktar():
+    assert StokHareketi.giris_olustur("A", 5).isaretli_miktar() == 5
+    assert StokHareketi.cikis_olustur("A", 5).isaretli_miktar() == -5
+
+
+def test_hareket_metin_gosterimi():
+    assert "TSH-01" in str(StokHareketi.giris_olustur("TSH-01", 5))
+
+
+def test_defter_sadece_hareket_kabul_eder():
+    with pytest.raises(ValueError):
+        HareketDefteri().ekle("kayıt")
+
+
+def test_defter_filtreler():
+    defter = HareketDefteri()
+    defter.ekle(StokHareketi.giris_olustur("A", 10))
+    defter.ekle(StokHareketi.cikis_olustur("A", 4))
+    defter.ekle(StokHareketi.giris_olustur("B", 7))
+    assert len(defter.sku_ile_filtrele("A")) == 2
+    assert len(defter.ture_gore_filtrele(HareketTuru.GIRIS)) == 2
+    assert defter.toplam("A", HareketTuru.CIKIS) == 4
+    assert defter.net_degisim("A") == 6
+    assert defter.sayi() == 3
+
+
+def test_defter_temizle():
+    defter = HareketDefteri()
+    defter.ekle(StokHareketi.giris_olustur("A", 10))
+    defter.temizle()
+    assert defter.hepsini_getir() == []
+
+
+def test_servis_hareket_kaydeder(izlemeli_servis):
+    izlemeli_servis.urun_ekle(standart())
+    izlemeli_servis.miktar_arttir("TSH-01", 5)
+    izlemeli_servis.miktar_azalt("TSH-01", 8)
+    assert izlemeli_servis.hareket_sayisi() == 2
+    assert izlemeli_servis.toplam_giris("TSH-01") == 5
+    assert izlemeli_servis.toplam_cikis("TSH-01") == 8
+    assert izlemeli_servis.net_degisim("TSH-01") == -3
+
+
+def test_stok_dus_ve_geri_ekle_hareket_birakir(izlemeli_servis):
+    izlemeli_servis.urun_ekle(standart())
+    izlemeli_servis.stok_dus("TSH-01", 4)
+    izlemeli_servis.stok_geri_ekle("TSH-01", 4)
+    gecmis = izlemeli_servis.hareket_gecmisi("TSH-01")
+    assert [h.tur for h in gecmis] == [HareketTuru.CIKIS, HareketTuru.GIRIS]
+
+
+def test_hatali_islem_hareket_birakmaz(izlemeli_servis):
+    izlemeli_servis.urun_ekle(standart(miktar=5))
+    with pytest.raises(YetersizStokHatasi):
+        izlemeli_servis.miktar_azalt("TSH-01", 50)
+    assert izlemeli_servis.hareket_sayisi() == 0
+
+
+def test_olmayan_urunun_gecmisi_hata_verir(izlemeli_servis):
+    with pytest.raises(UrunBulunamadiHatasi):
+        izlemeli_servis.hareket_gecmisi("YOK-99")
+
+
+def test_defter_olmadan_servis_calisir(servis):
+    servis.urun_ekle(standart())
+    servis.miktar_arttir("TSH-01", 5)
+    assert servis.hareket_sayisi() == 0
+    assert servis.hareket_gecmisi("TSH-01") == []
+    assert servis.net_degisim("TSH-01") == 0

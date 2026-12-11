@@ -1,6 +1,7 @@
 from .base import StokUrunTabani, StokDurumu
 from .exceptions import DepoHatasi
 from .exceptions import DepoHatasi, GecersizMiktarHatasi
+from .hareket import HareketDefteri, StokHareketi, HareketTuru
 
 class StandartUrun(StokUrunTabani):
 
@@ -96,23 +97,30 @@ class SogukZincirUrun(StokUrunTabani):
         return cls(int(p[0]), p[1], p[2], int(p[3]), p[4], float(p[5]))
 
 class DepoServisi:
-
-    def __init__(self, urun_deposu):
+    
+    def __init__(self, urun_deposu, hareket_defteri=None):
         self._deposu = urun_deposu
+        self._hareketler = hareket_defteri
 
-    def urun_ekle(self, urun):
-        self._deposu.ekle(urun)
+    def _hareket_kaydet(self, hareket):
+        if self._hareketler is not None:
+            self._hareketler.ekle(hareket)
 
     def miktar_arttir(self, sku, miktar):
         urun = self._deposu.sku_ile_bul(sku)
         urun.arttir(miktar)
+        self._hareket_kaydet(StokHareketi.giris_olustur(sku, miktar))
         return urun.miktar
 
     def miktar_azalt(self, sku, miktar):
         urun = self._deposu.sku_ile_bul(sku)
         urun.azalt(miktar)
+        self._hareket_kaydet(StokHareketi.cikis_olustur(sku, miktar))
         return urun.miktar
-
+    
+    def urun_ekle(self, urun):
+        self._deposu.ekle(urun)
+        
     def urun_tasi(self, sku, yeni_konum):
         urun = self._deposu.sku_ile_bul(sku)
         urun.konum = yeni_konum
@@ -200,6 +208,30 @@ class DepoServisi:
             tur = type(urun).__name__
             sonuc[tur] = sonuc.get(tur, 0) + urun.depolama_maliyeti_hesapla()
         return sonuc
+
+    def hareket_gecmisi(self, sku):
+        self._deposu.sku_ile_bul(sku)
+        if self._hareketler is None:
+            return []
+        return self._hareketler.sku_ile_filtrele(sku)
+
+    def toplam_giris(self, sku):
+        if self._hareketler is None:
+            return 0
+        return self._hareketler.toplam(sku, HareketTuru.GIRIS)
+
+    def toplam_cikis(self, sku):
+        if self._hareketler is None:
+            return 0
+        return self._hareketler.toplam(sku, HareketTuru.CIKIS)
+
+    def net_degisim(self, sku):
+        if self._hareketler is None:
+            return 0
+        return self._hareketler.net_degisim(sku)
+
+    def hareket_sayisi(self):
+        return 0 if self._hareketler is None else self._hareketler.sayi()
 
 class TehlikeliUrun(StokUrunTabani):
 
